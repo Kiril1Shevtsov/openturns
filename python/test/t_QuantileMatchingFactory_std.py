@@ -128,6 +128,16 @@ inf_dist = factory.buildFromQuantiles([])
 print("estimated distribution (all known)=", inf_dist)
 ott.assert_almost_equal(inf_dist.getParameter(), [2.3, 2.2, -1.0, 1.0])
 
+# Known values are paired with their indices, not in distribution order.
+factory = ot.QuantileMatchingFactory(ot.Normal(), [])
+factory.setKnownParameter([1, 0], [2.0, 5.0])
+ott.assert_almost_equal(factory.buildFromQuantiles([]).getParameter(), [5.0, 2.0])
+sample = ot.Sample([[4.0], [6.0]])
+sample.setDescription(["response"])
+result = factory.build(sample)
+ott.assert_almost_equal(result.getParameter(), [5.0, 2.0])
+assert result.getDescription() == sample.getDescription()
+
 # Build overloads and accessors
 factory = ot.QuantileMatchingFactory(ot.Normal(), [0.01, 0.99])
 print("default build=", factory.build())
