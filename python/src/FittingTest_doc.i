@@ -719,19 +719,20 @@ TypeError :
 
 Notes
 -----
-The distribution is estimated using the given factory based 
-on the given sample and the distribution of the test statistics is estimated 
-using a Monte Carlo approach. This algorithm is known as Lilliefors's test [Lilliefors1967]_.
-The following :class:`~openturns.ResourceMap` keys are used:
+The factory fits a distribution to the given sample. To estimate the p-value,
+the test simulates samples of the same size from the fitted distribution, refits
+each sample, and compares the resulting Kolmogorov-Smirnov distances.
+See :ref:`lilliefors_test` for the calibration and an example.
 
-- ``FittingTest-LillieforsMinimumSamplingSize`` (``UnsignedInteger``, default: ``10``): minimum size of the samples generated to estimate the p-value of the Lilliefors test
+The following :class:`~openturns.ResourceMap` keys control the simulations:
 
-- ``FittingTest-LillieforsMaximumSamplingSize`` (``UnsignedInteger``, default: ``100000``): maximum size of the samples generated to estimate the p-value of the Lilliefors test
-
-- ``FittingTest-LillieforsPrecision`` (``Scalar``, default: ``0.01``): target standard deviation of the estimated p-value of the Lilliefors test
-
-- ``FittingTest-ChiSquaredCheckSample`` (``Bool``, default: ``True``): whether the sample size is checked in the chi-squared test,
-- ``FittingTest-ChiSquaredMinimumBinCount`` (``UnsignedInteger``, default: ``5``): minimum number of bins in the chi-squared test.
+- ``FittingTest-LillieforsMinimumSamplingSize`` (``UnsignedInteger``, default: ``10``):
+  initial number of simulated samples, subject to the maximum.
+- ``FittingTest-LillieforsMaximumSamplingSize`` (``UnsignedInteger``, default: ``100000``):
+  cap on the total number of simulated samples.
+- ``FittingTest-LillieforsPrecision`` (``Scalar``, default: ``0.01``):
+  target standard error of the estimated p-value. Set to zero to use the
+  maximum number of simulations regardless of the estimated error.
 
 Examples
 --------
