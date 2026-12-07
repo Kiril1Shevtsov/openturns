@@ -538,7 +538,10 @@ Scalar TruncatedDistribution::computeCDF(const Point & point) const
     if (x < getRange().getLowerBound()[0]) return 0.0;
     if (x >= getRange().getUpperBound()[0]) return 1.0;
 
-    // If tail=true, don't call distribution_.computeCDF with tail=true in the next line!
+    // Subtract survival probabilities in the continuous right tail, where
+    // both CDF values may round to one.
+    if ((cdfLowerBound_ > 0.5) && distribution_.isContinuous())
+      return SpecFunc::Clip01(normalizationFactor_ * (distribution_.computeComplementaryCDF(range_.getLowerBound()) - distribution_.computeComplementaryCDF(point)));
     return normalizationFactor_ * (distribution_.computeCDF(point) - cdfLowerBound_);
   }
 
@@ -560,7 +563,11 @@ Scalar TruncatedDistribution::computeSurvivalFunction(const Point & point) const
     if (xI < getRange().getLowerBound()[0]) return 1.0;
     if (xI >= getRange().getUpperBound()[0]) return 0.0;
 
-    // If tail=true, don't call distribution_.computeCDF with tail=true in the next line!
+    if ((cdfLowerBound_ > 0.5) && distribution_.isContinuous())
+    {
+      const Scalar ccdfUpper = range_.getFiniteUpperBound()[0] ? distribution_.computeComplementaryCDF(range_.getUpperBound()) : 0.0;
+      return SpecFunc::Clip01(normalizationFactor_ * (distribution_.computeComplementaryCDF(point) - ccdfUpper));
+    }
     return normalizationFactor_ * (cdfUpperBound_ - distribution_.computeCDF(point));
   }
 
@@ -657,6 +664,16 @@ Scalar TruncatedDistribution::computeScalarQuantile(const Scalar prob,
   // so endpoint probabilities would map to the excluded predecessor: return the lower bound instead
   if (!distribution_.isContinuous() && ((prob == 0.0 && !tail) || (prob == 1.0 && tail)))
     return getRange().getLowerBound()[0];
+  if ((cdfLowerBound_ > 0.5) && distribution_.isContinuous())
+  {
+    if ((!tail && prob == 0.0) || (tail && prob == 1.0)) return range_.getLowerBound()[0];
+    if (range_.getFiniteUpperBound()[0] && ((!tail && prob == 1.0) || (tail && prob == 0.0))) return range_.getUpperBound()[0];
+    const Scalar ccdfLower = distribution_.computeComplementaryCDF(range_.getLowerBound());
+    const Scalar ccdfUpper = range_.getFiniteUpperBound()[0] ? distribution_.computeComplementaryCDF(range_.getUpperBound()) : 0.0;
+    const Scalar ccdf = tail ? prob * ccdfLower + (1.0 - prob) * ccdfUpper
+                        : (1.0 - prob) * ccdfLower + prob * ccdfUpper;
+    return distribution_.computeScalarQuantile(ccdf, true);
+  }
   if (tail) return distribution_.computeScalarQuantile(cdfUpperBound_ - prob * (cdfUpperBound_ - cdfLowerBound_));
   return distribution_.computeScalarQuantile(cdfLowerBound_ + prob * (cdfUpperBound_ - cdfLowerBound_));
 }
