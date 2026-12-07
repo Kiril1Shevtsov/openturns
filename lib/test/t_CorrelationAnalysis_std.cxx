@@ -90,6 +90,24 @@ int main(int, char *[])
     Point kendalltau(corr_analysis.computeKendallTau());
     assert_almost_equal(kendalltau, Point({0.79, 0.20}), 0.0, 1e-2);
 
+    // Three independent discrete coordinates have standardized fourth moment 3.
+    // Repeating rows with weights 1:4:1 reproduces their moments exactly.
+    const Point grid({-1.0, 0.0, 0.0, 0.0, 0.0, 1.0});
+    Sample x(0, 2), y(0, 1);
+    for (const Scalar a : grid)
+      for (const Scalar b : grid)
+        for (const Scalar c : grid)
+        {
+          x.add(Point({a, (3.0 * a + 4.0 * b) / 5.0}));
+          y.add(Point({(2.0 * a + 3.0 * b + 6.0 * c) / 7.0}));
+        }
+    const Point beta({-1.0 / 28.0, 15.0 / 28.0});
+    const Scalar scale = DistFunc::qNormal(0.025, true) / std::sqrt(38416.0 * x.getSize());
+    const Point width(Point({std::sqrt(44073.0), std::sqrt(36009.0)}) * scale);
+    const Interval ci(CorrelationAnalysis(x, y).computeSRCAsymptoticConfidenceInterval());
+    assert_almost_equal(ci.getLowerBound(), beta - width, 1.e-12, 1.e-14);
+    assert_almost_equal(ci.getUpperBound(), beta + width, 1.e-12, 1.e-14);
+
     // Check collinearity indices on correlated inputs
     const Scalar beta1 = 2.5;
     const Scalar beta2 = 0.3;

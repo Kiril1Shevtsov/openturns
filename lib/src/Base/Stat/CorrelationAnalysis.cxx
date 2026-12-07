@@ -23,6 +23,7 @@
 #include <cmath>
 
 #include "openturns/CorrelationAnalysis.hxx"
+#include "openturns/DistFunc.hxx"
 #include "openturns/Exception.hxx"
 #include "openturns/KPermutationsDistribution.hxx"
 #include "openturns/LinearLeastSquares.hxx"
@@ -128,6 +129,65 @@ Point CorrelationAnalysis::computeSquaredSRC(const Bool normalize) const
 Point CorrelationAnalysis::computeSRC() const
 {
   return ComputeSRC(firstSample_, secondSample_);
+}
+
+// Delta method for the jointly estimated slope, input scale and output scale.
+Interval CorrelationAnalysis::computeSRCAsymptoticConfidenceInterval(const Scalar level) const
+{
+  const UnsignedInteger n = firstSample_.getSize();
+  const UnsignedInteger d = firstSample_.getDimension();
+  if (!(level > 0.0 && level < 1.0))
+    throw InvalidArgumentException(HERE) << "The confidence level must be in (0,1)";
+  if (!d || n <= d + 1)
+    throw InvalidArgumentException(HERE) << "Estimating SRC uncertainty requires more than d+1 paired observations";
+
+  const Point meanX(firstSample_.computeMean());
+  const Scalar meanY = secondSample_.computeMean()[0];
+  // Use empirical root mean square deviations (divisor n).
+  const Scalar factor = std::sqrt((n - 1.0) / n);
+  const Point sx(firstSample_.computeStandardDeviation() * factor);
+  const Scalar sy = secondSample_.computeStandardDeviation()[0] * factor;
+  if (!(sy > 0.0) || !std::isfinite(sy))
+    throw InvalidArgumentException(HERE) << "The output standard deviation must be finite and positive";
+  Matrix z(n, d);
+  Point w(n);
+  for (UnsignedInteger j = 0; j < d; ++ j)
+  {
+    if (!(sx[j] > 0.0) || !std::isfinite(sx[j]))
+      throw InvalidArgumentException(HERE) << "The standard deviation of input " << j << " must be finite and positive";
+    for (UnsignedInteger i = 0; i < n; ++ i)
+      z(i, j) = (firstSample_(i, j) - meanX[j]) / sx[j];
+  }
+  for (UnsignedInteger i = 0; i < n; ++ i)
+    w[i] = (secondSample_(i, 0) - meanY) / sy;
+
+  // Compute the transposed pseudoinverse without squaring the condition number.
+  Matrix u, vt;
+  const Point singular(z.computeSVD(u, vt, false));
+  if (!(singular[d - 1] > singular[0] * n * SpecFunc::ScalarEpsilon))
+    throw InvalidArgumentException(HERE) << "The standardized input sample must have full numerical column rank";
+  for (UnsignedInteger j = 0; j < d; ++ j)
+    for (UnsignedInteger i = 0; i < n; ++ i)
+      u(i, j) /= singular[j];
+  const Matrix pinvT(u * vt);
+  const Point beta(pinvT.transpose() * w);
+  const Point residual(w - z * beta);
+
+  const Scalar critical = DistFunc::qNormal((1.0 - level) * 0.5, true);
+  Point width(d);
+  for (UnsignedInteger j = 0; j < d; ++ j)
+  {
+    Scalar sum = 0.0;
+    for (UnsignedInteger i = 0; i < n; ++ i)
+    {
+      // Influence divided by n: do not freeze the two data-dependent scales.
+      const Scalar t = pinvT(i, j) * residual[i]
+                       + (beta[j] / (2.0 * n)) * (z(i, j) * z(i, j) - w[i] * w[i]);
+      sum += t * t;
+    }
+    width[j] = critical * std::sqrt(sum);
+  }
+  return Interval(beta - width, beta + width);
 }
 
 // Compute the Standard Regression Coefficients (SRC) with arguments

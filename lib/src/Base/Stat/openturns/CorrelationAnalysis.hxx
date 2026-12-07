@@ -27,6 +27,7 @@
 #include "openturns/Sample.hxx"
 #include "openturns/Point.hxx"
 #include "openturns/PointWithDescription.hxx"
+#include "openturns/Interval.hxx"
 
 BEGIN_NAMESPACE_OPENTURNS
 
@@ -65,6 +66,9 @@ public:
 
   /** Compute the Standard Regression Coefficients (SRC) between the input sample and the output sample */
   Point computeSRC() const;
+
+  /** Asymptotic marginal confidence intervals for signed SRCs under iid sampling of pairs */
+  Interval computeSRCAsymptoticConfidenceInterval(const Scalar level = 0.95) const;
 
   /** Compute the squared Standard Regression Coefficients (SRC) between the input sample and the output sample */
   Point computeSquaredSRC(const Bool normalize = false) const;

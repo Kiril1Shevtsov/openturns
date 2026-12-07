@@ -109,6 +109,29 @@ coef : :class:`~openturns.Point`
 
 // ---------------------------------------------------------------------
 
+%feature("docstring") OT::CorrelationAnalysis::computeSRCAsymptoticConfidenceInterval
+"Estimate marginal confidence intervals for signed standardized regression coefficients.
+
+Parameters
+----------
+level : float, optional
+    Confidence level for each coefficient separately (default is 0.95).
+
+Returns
+-------
+interval : :class:`~openturns.Interval`
+    Lower and upper marginal bounds, in the input coordinate order.
+
+Notes
+-----
+Rows must be independent, identically distributed input-output pairs with
+finite fourth moments, positive marginal variances, and nonsingular input
+covariance. These are fixed-sample-size, first-order intervals, not simultaneous
+confidence bounds or a sequential stopping rule. They target the population
+linear projection, not variance shares for dependent inputs. See :ref:`ranking_src`."
+
+// ---------------------------------------------------------------------
+
 %feature("docstring") OT::CorrelationAnalysis::computeSRRC
 "Correlation evaluation based on the Standard Rank Regression Coefficient.
 

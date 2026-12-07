@@ -54,10 +54,9 @@ where :math:`\widehat{a}_i` is the estimate of the regression coefficient :math:
 deviation of the sample of the input variable :math:`X_i`
 and :math:`\widehat{\sigma}` is the sample standard
 deviation of the sample of the output variable :math:`Y`.
-The absolute value of this estimated
-contribution is by definition between 0 and 1. The closer it is to 1,
-the greater the impact the variable :math:`X_i` has on the variance of
-:math:`Y`.
+For uncorrelated inputs, the *population* coefficients have absolute value
+at most one. Individual estimated coefficients can exceed one when the
+sample predictors are correlated.
 See the :class:`~openturns.CorrelationAnalysis.computeSRC` method to compute the SRC
 coefficients.
 
@@ -96,6 +95,44 @@ this index is rather a measure of the linear relationship between the input and 
 output.
 Other indices such as the Lindeman-Merenda-Gold (LMG) have been suggested in the
 dependent case (see [daveiga2022]_ page 33).
+
+Sampling uncertainty for the signed coefficients
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For a fixed-size sample of independent, identically distributed input-output
+pairs, :meth:`~openturns.CorrelationAnalysis.computeSRCAsymptoticConfidenceInterval`
+computes a separate large-sample interval for each signed coefficient.
+It allows correlation between the predictors and does not assume normally
+distributed errors. In this setting, a coefficient describes a linear projection,
+not necessarily a share of explained variance. In particular, the bounds are
+not clipped to :math:`[-1,1]`.
+
+Let :math:`Z` and :math:`W` be the centered, variance-one input vector and
+output, :math:`R=\Expect{ZZ^\top}`, and
+:math:`b=R^{-1}\Expect{ZW}`. Assuming finite fourth moments, nonsingular
+:math:`R`, and positive marginal variances, the influence of an input-output
+pair on coefficient :math:`j` is
+
+.. math::
+
+    h_j = (R^{-1}Z)_j (W-Z^\top b)
+          + \tfrac12 b_j(Z_j^2-W^2).
+
+The first term is the linear regression contribution. The second follows by
+differentiating the ratio of the input and output standard deviations; these
+scales are measured on the same rows and must not be treated as fixed.
+Replacing the population moments by sample moments (divisor :math:`n`)
+gives the estimated standard error
+:math:`\sqrt{\sum_i \widehat h_{ij}^2}/n`. When the limiting variance is
+positive, the usual normal quantiles give asymptotic marginal coverage. These
+intervals are neither exact finite-sample intervals nor simultaneous intervals
+(see also `Jones and Waller, 2015 <https://doi.org/10.1007/s11336-013-9380-y>`_),
+and do not apply to a fixed design, dependent simulation rows or adaptive
+stopping. Near-collinearity can cause large and unstable widths. Squaring the
+signed-interval endpoints does not in general give an interval for squared SRC.
+
+Rank regression coefficients
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Standard *Rank* Regression Coefficients (SRRC) are SRC coefficients
 computed on the ranked input variables

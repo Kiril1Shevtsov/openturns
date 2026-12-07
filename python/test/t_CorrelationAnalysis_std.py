@@ -124,3 +124,50 @@ ott.assert_almost_equal(johnson_computed, lmg_computed, 1e-10, 0.0)
 
 vif_computed = ot.CorrelationAnalysis.ComputeVIF(correlatedInputSample)
 ott.assert_almost_equal(vif_computed, [vif12, vif12], 7e-4, 0.0)
+
+# A discrete random design whose moments through order four match the Gaussian
+# moments. The 216 equally weighted Cartesian rows give exact plug-in widths.
+coordinates = [-1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+x = []
+y = []
+for a in coordinates:
+    for b in coordinates:
+        for c in coordinates:
+            x.append([a, (3 * a + 4 * b) / 5])
+            y.append([(2 * a + 3 * b + 6 * c) / 7])
+analysis = ot.CorrelationAnalysis(x, y)
+beta = ot.Point([-1.0 / 28.0, 15.0 / 28.0])
+q = ot.DistFunc.qNormal(0.025, True)
+width = ot.Point([(v / (38416 * len(x))) ** 0.5 * q for v in (44073, 36009)])
+interval = analysis.computeSRCAsymptoticConfidenceInterval()
+ott.assert_almost_equal(interval.getLowerBound(), beta - width, 1.0e-12, 1.0e-14)
+ott.assert_almost_equal(interval.getUpperBound(), beta + width, 1.0e-12, 1.0e-14)
+
+# Reversing the input scale interchanges and negates its two endpoints.
+x_neg = [[-3.0 * a + 0.5, b] for a, b in x]
+interval_neg = ot.CorrelationAnalysis(x_neg, y).computeSRCAsymptoticConfidenceInterval()
+ott.assert_almost_equal(interval_neg.getLowerBound()[0], -interval.getUpperBound()[0])
+ott.assert_almost_equal(interval_neg.getUpperBound()[1], interval.getUpperBound()[1])
+
+# The random-design uncertainty need not vanish for an exactly linear model:
+# estimated marginal standard deviations can still change relative to one another.
+perfect = ot.CorrelationAnalysis(x, [[a - b] for a, b in x])
+perfect_interval = perfect.computeSRCAsymptoticConfidenceInterval()
+assert perfect.computeSRC()[0] > 1.0
+assert perfect_interval.getLowerBound()[0] < perfect.computeSRC()[0]
+assert perfect_interval.getUpperBound()[0] > perfect.computeSRC()[0]
+
+# Rank deficiency is not a reason to report a zero-width interval.
+for xb, yb, level in [
+    ([[a, a] for a, b in x], y, 0.95),
+    ([[a, 0.0] for a, b in x], y, 0.95),
+    (x, [[1.0]] * len(x), 0.95),
+    (x[:3], y[:3], 0.95),
+    (x, y, 1.0),
+]:
+    try:
+        ot.CorrelationAnalysis(xb, yb).computeSRCAsymptoticConfidenceInterval(level)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("Undefined SRC interval did not raise an exception")
