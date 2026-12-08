@@ -75,9 +75,13 @@ public:
   using DistributionImplementation::computeLogPDF;
   Scalar computeLogPDF(const Point & point) const override;
 
-  /** Get the CDF of the distribution, i.e. P(X <= point) = CDF(point). If tail=true, compute P(X >= point) */
+  /** Get the CDF of the distribution, i.e. P(X <= point) = CDF(point) */
   using DistributionImplementation::computeCDF;
   Scalar computeCDF(const Point & point) const override;
+
+  /** Get the upper-tail probability, P(X > point). */
+  using DistributionImplementation::computeComplementaryCDF;
+  Scalar computeComplementaryCDF(const Point & point) const override;
 
   /** Compute the entropy of the distribution */
   Scalar computeEntropy() const override;

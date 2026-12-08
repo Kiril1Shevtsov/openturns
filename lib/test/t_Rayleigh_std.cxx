@@ -20,6 +20,7 @@
  */
 #include "openturns/OT.hxx"
 #include "openturns/OTtestcode.hxx"
+#include <cmath>
 
 using namespace OT;
 using namespace OT::Test;
@@ -41,6 +42,40 @@ int main(int, char *[])
   {
     // Test basic functionnalities
     checkClassWithClassName<TestObject>();
+
+    // Close to the lower endpoint, the quadratic leading term is
+    // accurate to far below the tolerance.
+    const Distribution radius(Rayleigh(1.0, 0.0));
+    assert_almost_equal(radius.computeCDF(Point(1, 1.0e-10)) / 5.0e-21, 1.0, 1.0e-12, 0.0);
+    assert_almost_equal(radius.computeSurvivalFunction(Point(1, 10.0)) / 1.9287498479639178e-22,
+                        1.0, 1.0e-12, 0.0);
+    for (const Scalar p : {1.0e-30, 0.01, 0.4})
+    {
+      const Point x = radius.computeQuantile(p);
+      assert_almost_equal(radius.computeCDF(x) / p, 1.0, 1.0e-12, 0.0);
+    }
+    for (const Scalar p : {1.0e-300, 1.0e-30, 0.4})
+    {
+      const Point x = radius.computeInverseSurvivalFunction(p);
+      assert_almost_equal(radius.computeSurvivalFunction(x) / p, 1.0, 1.0e-12, 0.0);
+    }
+
+    // An interval one representable step wide has mass equal to
+    // density at its left endpoint times width, to this precision.
+    const Distribution shifted(Rayleigh(0.7, 3.0));
+    for (const Scalar lo : {3.001, 3.7, 10.0})
+    {
+      const Scalar hi = std::nextafter(lo, SpecFunc::Infinity);
+      const Scalar expectedMass = shifted.computePDF(Point(1, lo)) * (hi - lo);
+      const Scalar actualMass = shifted.computeProbability(Interval(lo, hi));
+      assert_almost_equal(actualMass / expectedMass, 1.0, 1.0e-10, 0.0);
+      assert_almost_equal(shifted.computeProbability(Interval(lo, lo)), 0.0, 0.0, 0.0);
+    }
+    assert_almost_equal(shifted.computeCDF(Point(1, 3.0)), 0.0, 0.0, 0.0);
+    assert_almost_equal(shifted.computeComplementaryCDF(Point(1, 3.0)), 1.0, 0.0, 0.0);
+    assert_almost_equal(shifted.computeProbability(Interval(2.0, 3.0)), 0.0, 0.0, 0.0);
+    assert_almost_equal(shifted.computeProbability(Interval(2.0, 3.7)),
+                        shifted.computeCDF(Point(1, 3.7)), 1.0e-12, 0.0);
 
     // Instantiate one distribution object
     Rayleigh distribution(2.5, -0.5);

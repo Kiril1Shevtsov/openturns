@@ -18,6 +18,7 @@
  *  along with this library.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+#include <algorithm>
 #include <cmath>
 #include "openturns/Rayleigh.hxx"
 #include "openturns/SpecFunc.hxx"
@@ -154,7 +155,18 @@ Scalar Rayleigh::computeCDF(const Point & point) const
   const Scalar x = point[0] - gamma_;
   if (x <= 0.0) return 0.0;
   const Scalar y = x / beta_;
-  return 1.0 - std::exp(-0.5 * y * y);
+  return -std::expm1(-0.5 * y * y);
+}
+
+/* Get the survival function without subtracting the CDF from one. */
+Scalar Rayleigh::computeComplementaryCDF(const Point & point) const
+{
+  if (point.getDimension() != 1) throw InvalidArgumentException(HERE) << "Error: the given point must have dimension=1, here dimension=" << point.getDimension();
+
+  const Scalar x = point[0] - gamma_;
+  if (x <= 0.0) return 1.0;
+  const Scalar y = x / beta_;
+  return std::exp(-0.5 * y * y);
 }
 
 /* Compute the entropy of the distribution */
@@ -222,7 +234,17 @@ Scalar Rayleigh::computeProbability(const Interval & interval) const
 {
   if (interval.getDimension() != 1)
     throw InvalidArgumentException(HERE) << "computeProbability expected an interval of dimension=" << dimension_ << ", got dimension=" << interval.getDimension();
-  return computeProbabilityGeneral1D(interval);
+  if (!interval.getFiniteLowerBound()[0] || !interval.getFiniteUpperBound()[0])
+    return computeProbabilityGeneral1D(interval);
+
+  const Scalar lower = std::max(interval.getLowerBound()[0], gamma_);
+  const Scalar upper = interval.getUpperBound()[0];
+  if (upper <= lower) return 0.0;
+  const Scalar a = (lower - gamma_) / beta_;
+  const Scalar width = (upper - lower) / beta_;
+  // Compute (b^2 - a^2) / 2 from the interval width, not from two
+  // rounded squares or two nearly equal cumulative probabilities.
+  return -std::exp(-0.5 * a * a) * std::expm1(-width * (a + 0.5 * width));
 }
 
 /* Compute the mean of the distribution */
