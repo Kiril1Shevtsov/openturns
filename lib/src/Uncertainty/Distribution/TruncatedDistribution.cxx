@@ -36,6 +36,8 @@
 #include "openturns/Mixture.hxx"
 #include "openturns/PiecewiseLinearDistribution.hxx"
 
+#include "DirichletCoordinateTruncation.hxx"
+
 BEGIN_NAMESPACE_OPENTURNS
 
 typedef Collection<UnsignedInteger> BoolCollection;
@@ -414,6 +416,11 @@ void TruncatedDistribution::computeMean() const
     mean_ = simplifiedVersion_.getMean();
     isAlreadyComputedMean_ = true;
   }
+  else if (const auto truncation = DirichletCoordinateTruncation::Find(distribution_, bounds_))
+  {
+    mean_ = truncation->mean();
+    isAlreadyComputedMean_ = true;
+  }
   else
     DistributionImplementation::computeMean();
 }
@@ -440,10 +447,11 @@ void TruncatedDistribution::computeRange()
   }
   else
   {
-    const Interval range(distributionRange.intersect(bounds_));
+    const auto truncation = DirichletCoordinateTruncation::Find(distribution_, bounds_);
+    const Interval range(truncation ? truncation->supportBox() : distributionRange.intersect(bounds_));
     if (range.isEmpty()) throw InvalidArgumentException(HERE) << "Error: the truncation interval does not contain a non-empty part of the support of the distribution";
     setRange(range);
-    const Scalar probability = distribution_.computeProbability(range);
+    const Scalar probability = truncation ? truncation->probability() : distribution_.computeProbability(range);
     if (!(probability > 0.0)) throw InvalidArgumentException(HERE) << "Error: the truncation interval does not contain a non-empty part of the support of the distribution";
     normalizationFactor_ = 1.0 / probability;
 

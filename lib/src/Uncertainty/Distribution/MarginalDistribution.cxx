@@ -22,14 +22,26 @@
 
 #include "openturns/MarginalDistribution.hxx"
 #include "openturns/Uniform.hxx"
+#include "openturns/TruncatedDistribution.hxx"
 #include "openturns/ParametricFunction.hxx"
 #include "openturns/PersistentObjectFactory.hxx"
+
+#include "DirichletCoordinateTruncation.hxx"
 
 BEGIN_NAMESPACE_OPENTURNS
 
 CLASSNAMEINIT(MarginalDistribution)
 
 static const Factory<MarginalDistribution> Factory_MarginalDistribution;
+
+
+static std::optional<DirichletCoordinateTruncation> GetDirichletCoordinateTruncation(
+    const Distribution & distribution)
+{
+  const auto * truncated = dynamic_cast<const TruncatedDistribution *>(distribution.getImplementation().get());
+  if (!truncated) return std::nullopt;
+  return DirichletCoordinateTruncation::Find(truncated->getDistribution(), truncated->getBounds());
+}
 
 /* Default constructor */
 MarginalDistribution::MarginalDistribution()
@@ -149,6 +161,12 @@ void MarginalDistribution::setDistributionAndIndices(const Distribution & distri
     upperBound[i] = distributionUpperBound[j];
     finiteUpperBound[i] = distributionFiniteUpperBound[j];
   }
+  if (dimension == 1)
+  {
+    const auto truncation = GetDirichletCoordinateTruncation(distribution_);
+    if (truncation && indices_[0] != truncation->index)
+      upperBound[0] = std::min(upperBound[0], 1.0 - truncation->lower);
+  }
   setRange(Interval(lowerBound, upperBound, finiteLowerBound, finiteUpperBound));
   // Extract the description
   const Description distributionDescription(distribution_.getDescription());
@@ -192,6 +210,11 @@ Scalar MarginalDistribution::computePDF(const Point & point) const
   {
     if (isContinuous())
     {
+      if (getDimension() == 1)
+      {
+        const auto truncation = GetDirichletCoordinateTruncation(distribution_);
+        if (truncation) return truncation->marginalPDF(indices_[0], point[0]);
+      }
       // Build the relevant parametric function to be integrated over the remaining parameters
       const ParametricFunction kernel(distribution_.getPDF(), indices_, point);
       const Interval marginalInterval(distribution_.getRange().getMarginal(indices_.complement(distribution_.getDimension())));
