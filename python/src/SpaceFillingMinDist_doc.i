@@ -17,9 +17,9 @@ Compute the criterion based on the minimal distance of sample points denoted by 
     \end{equation*}
 
 
-If at least one of the sample points does not belong to the cube :math:`[-1,1]^\inputDim`
-(i.e. not all components belong to the interval :math:`[-1,1]`),
-then the whole sample is rescaled.
+If at least one of the sample points does not belong to the unit cube
+:math:`[0,1]^\inputDim`, the whole sample is rescaled by the
+component-wise sample ranges. All component ranges must then be positive.
 Let :math:`\vect{x}_{max}` (resp. :math:`\vect{x}_{min}`) denote the point
 containing the component-wise maximum (resp. minimum) values of the sample,
 the actual formula is in this case:

@@ -21,6 +21,8 @@
 #include "openturns/SpaceFillingImplementation.hxx"
 #include "openturns/PersistentObjectFactory.hxx"
 #include "openturns/Log.hxx"
+#include "openturns/SpecFunc.hxx"
+#include <cmath>
 
 
 namespace OT
@@ -82,9 +84,50 @@ Sample SpaceFillingImplementation::normalize(const Sample & sample) const
   if (!toNormalize) return sample;
 
   LOGDEBUG(OSS() << "Sample must be normalized");
-  const Point delta(maxPoint - minPoint);
-  Sample result(sample - minPoint);
-  return result / delta;
+  const auto requiresHalfScaling = [](const Scalar lower, const Scalar upper)
+  {
+    return lower < 0.0 && upper > 0.0 && upper >= SpecFunc::MaxScalar + lower;
+  };
+  Point delta(dimension);
+  Bool safeScalingNeeded = false;
+  for (UnsignedInteger d = 0; d < dimension; ++d)
+  {
+    const Scalar lower = minPoint[d];
+    const Scalar upper = maxPoint[d];
+    // Preserve the existing handling of constant coordinates and nonfinite
+    // inputs. The fallback only addresses positive ranges of finite inputs.
+    if (lower == upper || !std::isfinite(lower) || !std::isfinite(upper))
+      return (sample - minPoint) / (maxPoint - minPoint);
+    // Do not form the overflowing range even temporarily. At the
+    // rounded boundary, use the scaled difference as a precaution.
+    if (requiresHalfScaling(lower, upper))
+    {
+      delta[d] = 0.5 * upper - 0.5 * lower;
+      safeScalingNeeded = true;
+    }
+    else
+    {
+      delta[d] = upper - lower;
+      if (!std::isnormal(delta[d]))
+        safeScalingNeeded = true;
+    }
+  }
+  if (!safeScalingNeeded) return (sample - minPoint) / delta;
+
+  Sample result(sample.getSize(), dimension);
+  result.setDescription(sample.getDescription());
+  for (UnsignedInteger d = 0; d < dimension; ++d)
+  {
+    // Opposite-sign endpoints can overflow on subtraction. Halving both
+    // endpoints before subtraction avoids overflow without changing ratios.
+    const Scalar scale = requiresHalfScaling(minPoint[d], maxPoint[d]) ? 0.5 : 1.0;
+    const Scalar lower = scale * minPoint[d];
+    for (UnsignedInteger i = 0; i < sample.getSize(); ++i)
+      // Divide directly: multiplying by the reciprocal may overflow for
+      // a subnormal width, even though the quotient is at most one.
+      result(i, d) = (scale * sample(i, d) - lower) / delta[d];
+  }
+  return result;
 }
 
 /* String converter */
