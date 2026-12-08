@@ -20,6 +20,8 @@
  */
 #include "openturns/OT.hxx"
 #include "openturns/OTtestcode.hxx"
+#include <cmath>
+#include <limits>
 
 using namespace OT;
 using namespace OT::Test;
@@ -69,6 +71,32 @@ int main(int, char *[])
       fullprint << "Kolmogorov test for the generator, sample size=" << size << " is " << (FittingTest::Kolmogorov(distribution.getSample(size), distribution).getBinaryQualityMeasure() ? "accepted" : "rejected") << std::endl;
       size *= 10;
     }
+
+    // F(2, nu) has survival (1 + 2 * x / nu)^(-nu / 2).
+    for (const Scalar nu : {0.5, 2.0, 10.0, 50.0})
+    {
+      const FisherSnedecor law(2.0, nu);
+      for (const Scalar p : {1.0e-20, 1.0e-10, 1.0e-3, 0.25, 0.9})
+      {
+        const Scalar upper = (0.5 * nu) * std::expm1(-2.0 * std::log(p) / nu);
+        const Scalar lower = (0.5 * nu) * std::expm1(-2.0 * std::log1p(-p) / nu);
+        assert_almost_equal(law.computeInverseSurvivalFunction(p)[0] / upper, 1.0, 1.0e-10, 0.0);
+        assert_almost_equal(law.computeScalarQuantile(p) / lower, 1.0, 1.0e-10, 0.0);
+        assert_almost_equal(law.computeComplementaryCDF(Point(1, upper)) / p, 1.0, 1.0e-10, 0.0);
+        assert_almost_equal(law.computeCDF(Point(1, lower)) / p, 1.0, 1.0e-10, 0.0);
+      }
+      assert_almost_equal(law.computeScalarQuantile(0.0), 0.0, 0.0, 0.0);
+      assert_almost_equal(law.computeScalarQuantile(1.0, true), 0.0, 0.0, 0.0);
+      assert_equal(std::isinf(law.computeScalarQuantile(1.0)), true);
+      assert_equal(std::isinf(law.computeScalarQuantile(0.0, true)), true);
+      assert_almost_equal(law.computeComplementaryCDF(Point(1, 0.0)), 1.0, 0.0, 0.0);
+      assert_almost_equal(law.computeComplementaryCDF(Point(1, SpecFunc::Infinity)), 0.0, 0.0, 0.0);
+    }
+    const Scalar big = std::numeric_limits<Scalar>::max();
+    const FisherSnedecor law(2.0, 2.0);
+    assert_almost_equal(law.computeComplementaryCDF(Point(1, big)) * big, 1.0, 1.0e-10, 0.0);
+    assert_almost_equal(law.computeInverseSurvivalFunction(1.0e-308)[0] * 1.0e-308, 1.0, 1.0e-10, 0.0);
+    assert_equal(std::isinf(law.computeInverseSurvivalFunction(1.0e-310)[0]), true);
 
     // Define a point
     Point point( distribution.getDimension(), 1.0 );

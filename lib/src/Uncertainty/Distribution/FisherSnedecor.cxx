@@ -19,6 +19,7 @@
  *
  */
 #include <cmath>
+#include <limits>
 #include "openturns/FisherSnedecor.hxx"
 #include "openturns/IdentityMatrix.hxx"
 #include "openturns/PersistentObjectFactory.hxx"
@@ -179,16 +180,82 @@ Scalar FisherSnedecor::computeCDF(const Point & point) const
   return DistFunc::pBeta(0.5 * d1_, 0.5 * d2_, 1.0 / (1.0 + d2_ / (d1_ * x)));
 }
 
+/* Get the upper-tail probability without subtracting the CDF from one. */
+Scalar FisherSnedecor::computeComplementaryCDF(const Point & point) const
+{
+  if (point.getDimension() != 1) throw InvalidArgumentException(HERE) << "Error: the given point must have dimension=1, here dimension=" << point.getDimension();
+
+  const Scalar x = point[0];
+  if (x <= 0.0) return 1.0;
+  // For a large x, form the odds of the complementary beta coordinate
+  // directly rather than overflowing d1 * x or rounding the CDF argument to 1.
+  const Scalar odds = (d2_ / d1_) / x;
+  if (odds > 1.0)
+    return DistFunc::pBeta(0.5 * d1_, 0.5 * d2_, 1.0 / (1.0 + odds), true);
+  return DistFunc::pBeta(0.5 * d2_, 0.5 * d1_, odds / (1.0 + odds));
+}
+
 /* Get the quantile of the distribution */
 Scalar FisherSnedecor::computeScalarQuantile(const Scalar prob,
     const Bool tail) const
 {
   if (!((prob >= 0.0) && (prob <= 1.0)))
     throw InvalidArgumentException(HERE) << "computeScalarQuantile expected prob to belong to [0,1], but is " << prob;
-  //if (getRange().getUpperBound()[0] < 0.0) return DistributionImplementation::computeScalarQuantile(prob, tail);
-  const Scalar p = tail ? 1.0 - prob : prob;
-  const Scalar q = DistFunc::qBeta(0.5 * d1_, 0.5 * d2_, p);
-  return d2_ * q / (d1_ * (1.0 - q));
+  if (prob == 0.0) return tail ? SpecFunc::Infinity : 0.0;
+  if (prob == 1.0) return tail ? 0.0 : SpecFunc::Infinity;
+
+  const Scalar a = 0.5 * d1_;
+  const Scalar b = 0.5 * d2_;
+  // Invert in the complementary beta coordinate for upper-tail inputs.
+  // If shape imbalance makes that coordinate large, invert the other one
+  // directly as well: subtracting a beta quantile close to one loses digits.
+  Bool useComplement = tail ? prob < 0.5 : prob > 0.5;
+  Scalar q = useComplement ? DistFunc::qBeta(b, a, prob, !tail)
+                           : DistFunc::qBeta(a, b, prob, tail);
+  if (q > 0.5)
+  {
+    useComplement = !useComplement;
+    q = useComplement ? DistFunc::qBeta(b, a, prob, !tail)
+                      : DistFunc::qBeta(a, b, prob, tail);
+  }
+  // The built-in beta inverse uses an absolute stopping tolerance.
+  // Refine a small coordinate on the log scale if it missed its probability.
+  if (q < 1.0e-3)
+  {
+    const Scalar qa = useComplement ? b : a;
+    const Scalar qb = useComplement ? a : b;
+    const Bool qTail = useComplement ? !tail : tail;
+    const Bool checkTail = qTail && prob < 0.5;
+    const Scalar target = qTail && !checkTail ? 1.0 - prob : prob;
+    const Scalar attained = DistFunc::pBeta(qa, qb, q, checkTail);
+    if (std::abs(attained / target - 1.0) > 1.0e-12)
+    {
+      const Scalar minPositive = std::numeric_limits<Scalar>::denorm_min();
+      Scalar lo = std::log(minPositive);
+      Scalar hi = std::log(0.5);
+      const Scalar atMin = DistFunc::pBeta(qa, qb, minPositive, checkTail);
+      if (!checkTail && target < atMin)
+      {
+        // Here q is smaller than the smallest positive Scalar:
+        // I_q(qa, qb) = q^qa / (qa B(qa,qb)) to working precision.
+        lo = (std::log(target) + std::log(qa) + SpecFunc::LogBeta(qa, qb)) / qa;
+        hi = lo;
+      }
+      for (UnsignedInteger i = 0; i < 64; ++i)
+      {
+        const Scalar mid = 0.5 * (lo + hi);
+        if (mid == lo || mid == hi) break;
+        const Scalar value = DistFunc::pBeta(qa, qb, std::exp(mid), checkTail);
+        if ((value < target) != checkTail) lo = mid;
+        else hi = mid;
+      }
+      const Scalar logQ = 0.5 * (lo + hi);
+      const Scalar logOdds = logQ - std::log1p(-std::exp(logQ));
+      return std::exp(std::log(d2_) - std::log(d1_) + (useComplement ? -logOdds : logOdds));
+    }
+  }
+  const Scalar scale = d2_ / d1_;
+  return useComplement ? (scale * (1.0 - q)) / q : (scale * q) / (1.0 - q);
 }
 
 Scalar FisherSnedecor::computeProbability(const Interval & interval) const

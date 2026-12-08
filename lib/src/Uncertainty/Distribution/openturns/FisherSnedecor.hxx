@@ -82,7 +82,11 @@ public:
   using DistributionImplementation::computeCDF;
   Scalar computeCDF(const Point & point) const override;
 
-  /** Get the quantile of the Triangular distribution */
+  /** Get the upper-tail probability */
+  using DistributionImplementation::computeComplementaryCDF;
+  Scalar computeComplementaryCDF(const Point & point) const override;
+
+  /** Get the quantile of the Fisher-Snedecor distribution */
   Scalar computeScalarQuantile(const Scalar prob, const Bool tail = false) const override;
 
   /** Get the probability content of an interval */
