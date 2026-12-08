@@ -660,10 +660,17 @@ TestResult FittingTest::ChiSquared(const Sample & sample,
   if (sample.getDimension() != 1) throw InvalidArgumentException(HERE) << "Error: ChiSquared test works only with 1D samples";
   if (sample.getSize() == 0) throw InvalidArgumentException(HERE) << "Error: the sample is empty";
   const Distribution distribution(factory.build(sample));
-  if (distribution.isContinuous()) throw InvalidArgumentException(HERE) << "Error: Chi-squared test cannot be applied to a continuous distribution";
   if (distribution.getDimension() != 1) throw InvalidArgumentException(HERE) << "Error: ChiSquared test works only with 1D distribution";
+  UnsignedInteger estimatedParameters = distribution.getParameterDimension();
+  if (distribution.isContinuous())
+  {
+    const Indices knownParameters(factory.getKnownParameterIndices());
+    if (!knownParameters.check(estimatedParameters))
+      throw InvalidArgumentException(HERE) << "Error: invalid known parameter indices for the fitted distribution";
+    estimatedParameters -= knownParameters.getSize();
+  }
   estimatedDistribution = distribution;
-  return ChiSquared(sample, distribution, level, distribution.getParameterDimension());
+  return ChiSquared(sample, distribution, level, estimatedParameters);
 }
 
 

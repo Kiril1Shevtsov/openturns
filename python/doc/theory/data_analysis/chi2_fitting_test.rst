@@ -3,44 +3,30 @@
 Chi-squared test
 ----------------
 
-The :math:`\chi^2` test is a statistical test of whether a given sample of data is drawn
-from a given discrete distribution. The library only provides the :math:`\chi^2` test for
-distributions of dimension 1.
+The Pearson :math:`\chi^2` goodness-of-fit test compares a univariate sample
+to a candidate continuous or discrete distribution. It compares observed and
+expected counts over a partition into :math:`J` bins. Discrete support values
+are grouped into bins; for a continuous candidate, its quantiles give bins
+of equal probability.
 
-We denote by :math:`\left\{ x_1,\dots,x_{\sampleSize} \right\}` a sample of dimension 1.
-Let :math:`F` be  the (unknown) cumulative distribution function of the discrete distribution.
-We want to
-test whether the sample is drawn from the discrete distribution characterized by the
-probabilities :math:`\left\{ p(x;\vect{\theta}) \right\}_{x \in \cE}` where
-:math:`\vect{\theta}` is the set of parameters of the distribution and
-and :math:`\cE` its support. Let :math:`G` be the cumulative distribution function of this candidate distribution.
+For bin :math:`j`, let :math:`O_j` be the observed count and :math:`p_j` be the
+probability of that bin under the candidate distribution. The expected count
+is :math:`E_j=\sampleSize p_j` and the test statistic is
 
-This test  involves the calculation of the test statistic which is
-the distance between the empirical number of values equal to :math:`x` in the sample and the
-theoretical mean one evaluated from the discrete distribution.
+.. math::
 
-Let :math:`X_1, \ldots , X_{\sampleSize}` be i.i.d. random variables following the
-distribution with CDF :math:`F`. According to the tested distribution :math:`G`,
-the theoretical mean number of values equal to :math:`x` is :math:`\sampleSize p(x;\vect{\theta})`
-whereas the number evaluated from :math:`X_1, \ldots , X_{\sampleSize}` is
-:math:`N(x) = \sum_{i=1}^{\sampleSize} 1_{X_i=x}`.
-Then the test statistic is defined by:
+   D_{\sampleSize} = \sum_{j=1}^{J} \frac{(O_j - E_j)^2}{E_j}.
 
-  .. math::
+The bins are constructed so that expected counts are at least the configured
+minimum (5 by default). It is the expected count, not the observed count,
+that enters this rule.
 
-         D_{\sampleSize} = \sum_{x \in \cE} \frac{\left[\sampleSize p(x)-N(x)\right]^2}{N(x)}.
+For a specified distribution and fixed bins, the reference null law is
+asymptotically :math:`\chi^2(J-1)`. OpenTURNS subtracts the supplied number
+of estimated parameters from the degrees of freedom. With a distribution
+fitted on the same data, that adjustment is an approximation: calibration
+can depend on how the parameters and bins were fitted.
 
-If some values of :math:`x` have not been observed in the sample, we have to gather values in
-classes so that they contain at least 5 data points (empirical rule). Then the theoretical
-probabilities of all the values in the class are added to get the
-theoretical probability of the class.
-
-Let :math:`d_{\sampleSize}` be the realization of the test statistic :math:`d_{\sampleSize}`
-on the sample :math:`\left\{ x_1,\dots,x_{\sampleSize} \right\}`.
-Under the null hypothesis :math:`\mathcal{H}_0 = \{ G = F\}`,
-the distribution of the test statistic :math:`D_{\sampleSize}` is
-known: this is the :math:`\chi^2(J-1)` distribution, where :math:`J` is the number
-of distinct values in the support of :math:`G`.
 We apply the test as follows.
 
 We fix a risk :math:`\alpha` (error type I) and we evaluate the associated critical value

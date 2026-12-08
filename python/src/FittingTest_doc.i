@@ -389,7 +389,7 @@ Examples
 // ---------------------------------------------------------------------
 
 %feature("docstring") OT::FittingTest::ChiSquared
-R"RAW(Perform a :math:`\chi^2` goodness-of-fit test for 1-d discrete distributions.
+R"RAW(Perform a :math:`\chi^2` goodness-of-fit test for univariate continuous or discrete distributions.
 
 Refer to :any:`chi2_fitting_test`.
 
@@ -406,8 +406,9 @@ n_parameters : int, :math:`0 \leq k`, optional
     The number of parameters in the distribution that have been estimated from
     the sample.
     This parameter must not be provided if a :class:`~openturns.DistributionFactory`
-    was provided as the second argument (it will internally be set to the
-    number of parameters estimated by the :class:`~openturns.DistributionFactory`).
+    was provided as the second argument. For factories the adjustment is based
+    on the number of parameters of the fitted distribution. For continuous
+    fits, factory-declared known parameters are excluded from this count.
     It can be specified if  a :class:`~openturns.Distribution` was provided
     as the second argument, but if it is not, it will be set equal to 0.
 
@@ -420,15 +421,19 @@ test_result : :class:`~openturns.TestResult`
 
 Raises
 ------
-TypeError : If the distribution is not discrete or if the sample is
-    multivariate.
+TypeError : If the sample or the distribution is multivariate.
 
 Notes
 -----
+For continuous distributions the bins have equal fitted probability and are
+separated by quantiles. The chi-squared reference law is asymptotic; after
+estimating parameters, the degrees-of-freedom adjustment does not make the
+p-value an exact calibration for arbitrary factories.
+
 The following :class:`~openturns.ResourceMap` keys are used:
 
 - ``FittingTest-ChiSquaredCheckSample`` (``Bool``, default: ``true``): whether the points of the sample are checked to belong to the support of the distribution before running the chi-squared test
-- ``FittingTest-ChiSquaredMinimumBinCount`` (``UnsignedInteger``, default: ``5``): minimum number of points required in each bin of the chi-squared test
+- ``FittingTest-ChiSquaredMinimumBinCount`` (``UnsignedInteger``, default: ``5``): minimum expected number of points per bin of the chi-squared test
 
 Examples
 --------
