@@ -270,8 +270,15 @@ Distribution MethodOfMomentsFactory::buildFromMoments(const Point & moments) con
   // Quick return if all the parameter values are known
   if (knownParameterValues_.getSize() == parameterDimension)
   {
+    if (!knownParameterIndices_.check(parameterDimension))
+      throw InvalidArgumentException(HERE) << "Known parameter indices must be distinct and within the parameter dimension";
+
+    Point parameter(parameterDimension);
+    for (UnsignedInteger j = 0; j < parameterDimension; ++ j)
+      parameter[knownParameterIndices_[j]] = knownParameterValues_[j];
+
     Distribution result(distribution_);
-    result.setParameter(knownParameterValues_);
+    result.setParameter(parameter);
     return result;
   }
 

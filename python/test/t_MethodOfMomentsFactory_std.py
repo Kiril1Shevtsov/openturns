@@ -5,6 +5,13 @@ import openturns.testing as ott
 
 ot.TESTPREAMBLE()
 
+# Preserve each known parameter's position, not its supplied order.
+known_factory = ot.MethodOfMomentsFactory(ot.Normal(), [])
+known_factory.setKnownParameter([1, 0], [2.0, 5.0])
+sample = ot.Sample([[0.0], [1.0]])
+ott.assert_almost_equal(known_factory.buildFromMoments([]).getParameter(), [5.0, 2.0])
+ott.assert_almost_equal(known_factory.build(sample).getParameter(), [5.0, 2.0])
+
 # need a proper LS solver
 if not ot.PlatformInfo.HasFeature("cminpack") or not ot.PlatformInfo.HasFeature(
     "ceres"
