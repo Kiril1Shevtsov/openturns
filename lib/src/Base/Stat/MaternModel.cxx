@@ -351,16 +351,40 @@ Matrix MaternModel::parameterGradient(const Point & s,
   if (s.getDimension() != inputDimension_) throw InvalidArgumentException(HERE) << "Error: the point s has dimension=" << s.getDimension() << ", expected dimension=" << inputDimension_;
   if (t.getDimension() != inputDimension_) throw InvalidArgumentException(HERE) << "Error: the point t has dimension=" << t.getDimension() << ", expected dimension=" << inputDimension_;
   if (outputDimension_ != 1) return CovarianceModelImplementation::parameterGradient(s, t);
-  const Point tau(s - t);
-  Point scaledTau(inputDimension_);
-  for (UnsignedInteger i = 0; i < inputDimension_; ++i) scaledTau[i] = tau[i] * sqrt2nuOverTheta_[i];
-  const Scalar scaledPoint = scaledTau.norm();
-  const Scalar k = computeAsScalar(s, t);
-  Point fullGradient(inputDimension_ + 3, 0.0);
-  if (scaledPoint > SpecFunc::ScalarEpsilon)
+  const Indices activeParameter(getActiveParameter());
+  const UnsignedInteger activeSize = activeParameter.getSize();
+  const UnsignedInteger nuggetIndex = inputDimension_;
+  const UnsignedInteger amplitudeIndex = inputDimension_ + 1;
+  const UnsignedInteger nuIndex = inputDimension_ + 2;
+  Bool scaleActive = false;
+  Bool nuggetActive = false;
+  Bool amplitudeActive = false;
+  Bool nuActive = false;
+  for (const UnsignedInteger index : activeParameter)
+  {
+    if (index < nuggetIndex) scaleActive = true;
+    else if (index == nuggetIndex) nuggetActive = true;
+    else if (index == amplitudeIndex) amplitudeActive = true;
+    else if (index == nuIndex) nuActive = true;
+    else throw InvalidArgumentException(HERE) << "Error: the active parameter index " << index << " is out of range for a fullGradient matrix with " << (nuIndex + 1) << " rows.";
+  }
+
+  Matrix gradient(activeSize, 1);
+  Point scaledTau;
+  Scalar scaledPoint = 0.0;
+  if (scaleActive || nuggetActive)
+  {
+    scaledTau = s - t;
+    for (UnsignedInteger i = 0; i < inputDimension_; ++i) scaledTau[i] *= sqrt2nuOverTheta_[i];
+    scaledPoint = scaledTau.norm();
+  }
+  const Bool awayFromOrigin = (scaledPoint > SpecFunc::ScalarEpsilon);
+  const Bool differentiateScale = (scaleActive && awayFromOrigin);
+  const Scalar k = (differentiateScale || amplitudeActive || nuActive) ? computeAsScalar(s, t) : 0.0;
+  Scalar logRhoDerivative = 0.0;
+  if (differentiateScale)
   {
     // d log(rho)/dz with z = |scaledTau|, closed forms avoid the Bessel ratio
-    Scalar logRhoDerivative = 0.0;
     if (closedForm_ == 1)
       logRhoDerivative = -1.0;
     else if (closedForm_ == 2)
@@ -369,34 +393,43 @@ Matrix MaternModel::parameterGradient(const Point & s,
       logRhoDerivative = -scaledPoint * (1.0 + scaledPoint) / (3.0 + 3.0 * scaledPoint + scaledPoint * scaledPoint);
     else
       logRhoDerivative = nu_ / scaledPoint + SpecFunc::BesselKDerivative(nu_, scaledPoint) / SpecFunc::BesselK(nu_, scaledPoint);
-    // dz/dscale_i = -scaledTau_i^2 / (z * scale_i)
-    for (UnsignedInteger i = 0; i < inputDimension_; ++i)
-    {
-      const Scalar scaledTauI = scaledTau[i];
-      fullGradient[i] = k * logRhoDerivative * (-scaledTauI * scaledTauI / (scaledPoint * scale_[i]));
-    }
   }
-  else
+
+  Scalar nuGradient = 0.0;
+  // No analytic derivative of the modified Bessel function wrt its order nu.
+  if (nuActive)
   {
-    // The nugget factor is the only parameter that affects the value at tau=0
-    fullGradient[inputDimension_] = outputCovariance_.getImplementation()->operator()(0, 0);
-  }
-  // Amplitude: k = amplitude^2 * rho
-  fullGradient[inputDimension_ + 1] = 2.0 * k / amplitude_[0];
-  // No analytic derivative of the modified Bessel function wrt its order nu:
-  // compute the component of the gradient wrt nu by finite differences,
-  // only when nu is active to avoid an O(n2) clone per pair in GPR
-  if (activeParameter_.contains(inputDimension_ + 2))
-  {
-    const Point parameter(getFullParameter());
-    Pointer<CovarianceModelImplementation> p_implementation(clone());
-    Point parameterP(parameter);
+    Point parameter(getFullParameter());
+    Pointer<CovarianceModelImplementation> implementation(clone());
     const Scalar epsilon = std::sqrt(SpecFunc::ScalarEpsilon);
-    parameterP[inputDimension_ + 2] += epsilon;
-    p_implementation->setFullParameter(parameterP);
-    fullGradient[inputDimension_ + 2] = (p_implementation->computeAsScalar(s, t) - k) / epsilon;
+    parameter[nuIndex] += epsilon;
+    implementation->setFullParameter(parameter);
+    nuGradient = (implementation->computeAsScalar(s, t) - k) / epsilon;
   }
-  return filterActiveParameterGradient(fullGradient);
+
+  for (UnsignedInteger i = 0; i < activeSize; ++i)
+  {
+    const UnsignedInteger index = activeParameter[i];
+    if (index < nuggetIndex)
+    {
+      if (awayFromOrigin)
+      {
+        // dz/dscale_i = -scaledTau_i^2 / (z * scale_i)
+        const Scalar scaledTauI = scaledTau[index];
+        gradient(i, 0) = k * logRhoDerivative * (-scaledTauI * scaledTauI / (scaledPoint * scale_[index]));
+      }
+    }
+    else if (index == nuggetIndex)
+    {
+      if (!awayFromOrigin)
+        gradient(i, 0) = outputCovariance_.getImplementation()->operator()(0, 0);
+    }
+    else if (index == amplitudeIndex)
+      gradient(i, 0) = 2.0 * k / amplitude_[0];
+    else
+      gradient(i, 0) = nuGradient;
+  }
+  return gradient;
 }
 
 void MaternModel::setScale(const Point & scale)

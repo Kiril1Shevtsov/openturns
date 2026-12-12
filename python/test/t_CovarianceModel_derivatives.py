@@ -246,6 +246,38 @@ def check_matern_nu_gradient():
     check_parameter_gradient(model)
 
 
+def check_matern_active_parameter_gradient():
+    # Include both closed and general Bessel forms, and distinguish the
+    # coincident-point nugget row from the separated-point scale rows.
+    for nu in (1.5, 1.17):
+        model = ot.MaternModel([0.8, 1.3, 2.0], [1.7], nu)
+        model.setNuggetFactor(0.125)
+        s = ot.Point([0.0, 0.0, 0.0])
+        parameter = model.getFullParameter()
+        for t in (s, ot.Point([0.7, -0.2, 0.4])):
+            for active in ([], [3], [4], [5], [4, 2, 3], [5, 3, 4, 2, 0, 1]):
+                model.setActiveParameter(active)
+                gradient = model.parameterGradient(s, t)
+                assert gradient.getNbRows() == len(active)
+                assert gradient.getNbColumns() == 1
+                for row, index in enumerate(active):
+                    step = 1.0e-5 * parameter[index]
+                    plus = ot.Point(parameter)
+                    minus = ot.Point(parameter)
+                    plus[index] += step
+                    minus[index] -= step
+                    model.setFullParameter(plus)
+                    upper = model.computeAsScalar(s, t)
+                    model.setFullParameter(minus)
+                    lower = model.computeAsScalar(s, t)
+                    model.setFullParameter(parameter)
+                    expected = (upper - lower) / (2.0 * step)
+                    ott.assert_almost_equal(gradient[row, 0], expected, 1e-6, 1e-7)
+        model.setActiveParameter([6])
+        with ott.assert_raises(Exception):
+            model.parameterGradient(s, s)
+
+
 def check_exponential_model_parameter_cache():
     """setParameter and setFullParameter must refresh the inverse scales."""
     model = ot.ExponentialModel([1.5, 0.8], [2.0])
@@ -514,6 +546,7 @@ for model, has_parameter_gradient, check_parameter_hessian_values in models:
 
 check_high_order_values()
 check_matern_nu_gradient()
+check_matern_active_parameter_gradient()
 check_exponential_model_parameter_cache()
 check_parameter_hessian_at_upper_bound()
 check_nonstationary_composite_models()
