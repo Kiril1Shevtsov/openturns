@@ -178,3 +178,37 @@ residual_dist_smooth = val.getResidualDistribution()
 # t_BernsteinCopulaFactory_std)
 graph = val.drawValidation()
 print(r2)
+
+# Gaussian CRPS: score each marginal without applying validation weights.
+observed = [[0.0, 4.0], [2.0, 8.0]]
+predicted = [[0.0, 2.0], [1.0, 8.0]]
+predictiveStd = [[1.0, 0.0], [0.0, 2.0]]
+val = ot.MetaModelValidation(observed, predicted)
+atMean = (2.0**0.5 - 1.0) / pi**0.5
+expected = [[atMean, 2.0], [1.0, 2.0 * atMean]]
+ott.assert_almost_equal(val.computeGaussianCRPS(predictiveStd), expected, 1e-14, 1e-15)
+val.setWeights([1.0, 4.0])
+ott.assert_almost_equal(val.computeGaussianCRPS(predictiveStd), expected, 1e-14, 1e-15)
+
+# A standardized residual overflows while the score remains finite.
+val = ot.MetaModelValidation([[1.0e100], [0.0]], [[0.0], [0.0]])
+ott.assert_almost_equal(
+    val.computeGaussianCRPS([[1.0e-250], [0.0]])[0, 0], 1.0e100, 1e-14, 0.0
+)
+
+# The unscaled residual is larger than the largest finite float.
+val = ot.MetaModelValidation([[1.3e308], [0.0]], [[-8.0e307], [0.0]])
+expectedCRPS = 1.4248245369186957e308
+ott.assert_almost_equal(
+    val.computeGaussianCRPS([[1.3e308], [0.0]])[0, 0], expectedCRPS, 1e-14, 0.0
+)
+
+for invalidStd in (
+    [[1.0]],
+    [[1.0, 0.0], [1.0, 0.0]],
+    [[-1.0], [0.0]],
+    [[float("nan")], [0.0]],
+    [[float("inf")], [0.0]],
+):
+    with ott.assert_raises(TypeError):
+        val.computeGaussianCRPS(invalidStd)

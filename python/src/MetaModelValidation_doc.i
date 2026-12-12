@@ -12,7 +12,7 @@ Its main functionalities are :
 
 More details on this topic are presented in :any:`cross_validation`.
 
-The scores are weighted by the validation weights, which are uniform by
+The aggregate scores are weighted by the validation weights, which are uniform by
 default. See :meth:`setWeights`. Every average is normalized by the
 weight mass :math:`\sum w_j`, never by the sample size, so that the
 scores converge to their continuous counterparts when the validation
@@ -127,6 +127,42 @@ Returns
 -------
 r2Score : :class:`~openturns.Point`
     The coefficient of determination R2
+)RAW"
+
+// ---------------------------------------------------------------------
+
+%feature("docstring") OT::MetaModelValidation::computeGaussianCRPS
+R"RAW(Compute the pointwise continuous ranked probability score (CRPS).
+
+The forecast at each validation point is Gaussian with mean given by the
+corresponding metamodel prediction. Each output component is treated as a
+separate marginal, independently of the other output components. Smaller
+scores are better. A zero predictive standard deviation gives the absolute
+residual, corresponding to a deterministic prediction.
+
+Parameters
+----------
+predictiveStandardDeviation : 2-d sequence of float
+    Finite, non-negative predictive standard deviations, with the same
+    size and dimension as the metamodel predictions. Observed values and
+    metamodel predictions must also be finite.
+
+Returns
+-------
+scores : :class:`~openturns.Sample`
+    One score for each validation point and output component, in the same
+    units as that output. Scores are not aggregated or weighted.
+
+Notes
+-----
+The continuous ranked probability score for a predictive cumulative
+distribution function :math:`F` and an observation :math:`y` is
+
+.. math::
+
+    \int_{-\infty}^{+\infty} (F(x) - \mathbf{1}_{x \geq y})^2\,\mathrm{d}x.
+
+The score is computed analytically for the Gaussian marginals.
 )RAW"
 
 // ---------------------------------------------------------------------

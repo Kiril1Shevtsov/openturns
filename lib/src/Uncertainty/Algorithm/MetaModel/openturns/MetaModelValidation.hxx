@@ -74,6 +74,9 @@ public:
   /** Compute mean absolute error */
   Point computeMeanAbsoluteError() const;
 
+  /** Compute pointwise CRPS for Gaussian predictive marginals */
+  Sample computeGaussianCRPS(const Sample & predictiveStandardDeviation) const;
+
   /** Get residual sample */
   Sample getResidualSample() const;
 

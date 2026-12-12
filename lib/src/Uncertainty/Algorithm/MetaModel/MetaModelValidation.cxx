@@ -27,6 +27,11 @@
 #include "openturns/Cloud.hxx"
 #include "openturns/JointDistribution.hxx"
 #include "openturns/BernsteinCopulaFactory.hxx"
+#include "openturns/SpecFunc.hxx"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 BEGIN_NAMESPACE_OPENTURNS
 
@@ -187,6 +192,72 @@ Point MetaModelValidation::computeRootMeanSquaredError() const
 Point MetaModelValidation::computeMeanAbsoluteError() const
 {
   return meanAbsoluteError_;
+}
+
+Sample MetaModelValidation::computeGaussianCRPS(const Sample & predictiveStandardDeviation) const
+{
+  const UnsignedInteger size = outputSample_.getSize();
+  const UnsignedInteger dimension = outputSample_.getDimension();
+  if (predictiveStandardDeviation.getSize() != size || predictiveStandardDeviation.getDimension() != dimension)
+    throw InvalidArgumentException(HERE) << "Predictive standard deviations must have the same size and dimension as the validation sample";
+
+  // Gneiting and Raftery, Strictly Proper Scoring Rules, Prediction, and
+  // Estimation, JASA 102(477), 359-378 (2007), Section 4.2. The Gaussian
+  // formula follows by evaluating the two absolute expectations there.
+  const Scalar sqrtTwo = std::sqrt(2.0);
+  const Scalar inverseSqrtPi = sqrtTwo * SpecFunc::ISQRT2PI;
+  const Scalar twoDensityAtZero = 2.0 * SpecFunc::ISQRT2PI;
+  const Scalar tail = std::sqrt(-2.0 * std::log(SpecFunc::ScalarEpsilon));
+  const int digits = std::numeric_limits<Scalar>::digits;
+  Sample scores(size, dimension);
+
+  for (UnsignedInteger i = 0; i < size; ++i)
+    for (UnsignedInteger j = 0; j < dimension; ++j)
+    {
+      const Scalar observation = outputSample_(i, j);
+      const Scalar prediction = metaModelPredictions_(i, j);
+      Scalar sigma = predictiveStandardDeviation(i, j);
+      if (!(std::isfinite(observation) && std::isfinite(prediction)))
+        throw InvalidArgumentException(HERE) << "Expected finite observation and prediction at (" << i << ", " << j << ")";
+      if (!(std::isfinite(sigma) && sigma >= 0.0))
+        throw InvalidArgumentException(HERE) << "Expected finite non-negative predictive standard deviation at (" << i << ", " << j << ")";
+
+      // Halve before subtraction if a finite-input residual may overflow.
+      // The score still can be finite, since its scale adjustment is negative
+      // for large standardized residuals.
+      const Bool halve = (std::signbit(observation) != std::signbit(prediction)) &&
+                         (std::abs(observation) >= SpecFunc::MaxScalar - std::abs(prediction));
+      Scalar distance = halve ? std::abs(0.5 * observation - 0.5 * prediction)
+                              : std::abs(observation - prediction);
+      int exponent = halve ? 1 : 0;
+      if (halve) sigma *= 0.5;
+
+      if (sigma == 0.0)
+      {
+        scores(i, j) = std::ldexp(distance, exponent);
+        continue;
+      }
+
+      // Keep intermediate terms normal when the result can be subnormal.
+      if (std::max(distance, sigma) < SpecFunc::MinScalar / SpecFunc::ScalarEpsilon)
+      {
+        distance = std::ldexp(distance, digits);
+        sigma = std::ldexp(sigma, digits);
+        exponent -= digits;
+      }
+
+      // Avoid forming an overflowing distance / sigma or its square.
+      // Beyond the cutoff the omitted Gaussian tail correction is below
+      // floating-point precision relative to the score.
+      Scalar score = distance - sigma * inverseSqrtPi;
+      if (sigma > distance / tail)
+      {
+        const Scalar z = distance / sigma / sqrtTwo;
+        score = distance * std::erf(z) + sigma * (twoDensityAtZero * std::exp(-z * z) - inverseSqrtPi);
+      }
+      scores(i, j) = std::ldexp(score, exponent);
+    }
+  return scores;
 }
 
 /* Get residual sample */
