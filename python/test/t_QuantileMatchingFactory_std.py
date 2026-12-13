@@ -5,6 +5,13 @@ import openturns.testing as ott
 
 ot.TESTPREAMBLE()
 
+# Preserve each known parameter's position, not its supplied order.
+known_factory = ot.QuantileMatchingFactory(ot.Normal(), [])
+known_factory.setKnownParameter([1, 0], [2.0, 5.0])
+sample = ot.Sample([[0.0], [1.0]])
+ott.assert_almost_equal(known_factory.buildFromQuantiles([]).getParameter(), [5.0, 2.0])
+ott.assert_almost_equal(known_factory.build(sample).getParameter(), [5.0, 2.0])
+
 # TNC-only path must not wander to NaN points, see issue #3031
 ot.RandomGenerator.SetSeed(0)
 tncSample = ot.Gumbel(1.5, -0.5).getSample(1000)
