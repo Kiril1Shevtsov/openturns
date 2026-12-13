@@ -23,6 +23,7 @@
 === Python module ===
 
 === Miscellaneous ===
+ * Preserve known parameter indices in fully specified MethodOfMomentsFactory fits.
 
 
 
