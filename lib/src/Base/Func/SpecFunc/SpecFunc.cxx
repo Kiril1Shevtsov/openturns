@@ -20,6 +20,7 @@
  */
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 #include <iostream>
 
 #include "openturns/SpecFunc.hxx"
@@ -31,6 +32,7 @@
 #include "openturns/Exception.hxx"
 #include "openturns/Function.hxx"
 #include "openturns/GaussKronrod.hxx"
+#include "openturns/Interval.hxx"
 #include "openturns/PlatformInfo.hxx"
 
 #ifdef OPENTURNS_HAVE_BOOST
@@ -47,11 +49,6 @@
 #endif
 
 #include <boost/math/special_functions/bessel_prime.hpp>
-
-#else
-
-#include "openturns/GaussKronrod.hxx"
-#include "openturns/Interval.hxx"
 
 #endif
 
@@ -548,6 +545,35 @@ private:
   Scalar x_ = 0.0;
 };
 
+class LogBesselKSaddleEvaluation : public EvaluationImplementation
+{
+public:
+  LogBesselKSaddleEvaluation(const Scalar nu, const Scalar x, const Scalar stretch, const Scalar mode)
+    : nu_(nu), x_(x), logX_(std::log(x)), stretch_(stretch), peak_(nu * mode - loss(x, logX_, mode)) {}
+  LogBesselKSaddleEvaluation * clone() const override { return new LogBesselKSaddleEvaluation(*this); }
+  UnsignedInteger getInputDimension() const override { return 1; }
+  UnsignedInteger getOutputDimension() const override { return 1; }
+  static Scalar loss(const Scalar x, const Scalar logX, const Scalar t)
+  {
+    if (t < 1.0)
+    {
+      const Scalar b = std::sinh(0.5 * t);
+      return x * (2.0 * b * b);
+    }
+    const Scalar b = -std::expm1(-t);
+    return std::exp(logX + t - M_LN2) * b * b;
+  }
+  Point operator()(const Point & input) const override
+  {
+    const Scalar t = input[0] / stretch_;
+    return Point(1, std::exp(nu_ * t - loss(x_, logX_, t) - peak_)
+                 * (0.5 + 0.5 * std::exp(-2.0 * nu_ * t)));
+  }
+
+private:
+  Scalar nu_, x_, logX_, stretch_, peak_;
+};
+
 // Logarithm of the modified second kind Bessel function of order nu: LogBesselK(nu, x)=log(\frac{\pi}{2}\frac{I_{-\nu}(x)-I_[\nu}(x)}{\sin{\nu\pi}})
 Scalar SpecFunc::LogBesselK(const Scalar nu,
                             const Scalar x)
@@ -555,21 +581,83 @@ Scalar SpecFunc::LogBesselK(const Scalar nu,
   if (!(x > 0.0)) throw InvalidArgumentException(HERE) << "Error: x must be positive, here x=" << x;
   // Reflection formula
   if (nu < 0.0) return LogBesselK(-nu, x);
-  // Special cases
-  if (nu == 0.5) return 0.5 * std::log(M_PI / (2.0 * x)) - x;
-  if (nu == 1.5)
+  // Half-integer formulas in log scale avoid overflow in the
+  // polynomial at small x and in 2*x at large x.
+  if ((nu == 0.5) || (nu == 1.5) || (nu == 2.5))
   {
-    const Scalar num = 1.0 + 1.0 / x;
-    return 0.5 * std::log(M_PI * num * num / (2.0 * x)) - x;
-  }
-  if (nu == 2.5)
-  {
-    const Scalar num = 1.0 + (3.0 / x) * (1.0 + 1.0 / x);
-    return 0.5 * std::log(M_PI * num * num / (2.0 * x)) - x;
+    const Scalar logX = std::log(x);
+    const Scalar base = 0.5 * (std::log(M_PI / 2.0) - logX);
+    if (nu == 0.5) return base - x;
+    if (nu == 1.5)
+      return base + (x < 1.0 ? std::log1p(x) - logX : std::log1p(1.0 / x)) - x;
+    const Scalar correction = x < 1.0
+        ? std::log(3.0) - 2.0 * logX + std::log1p(x * (1.0 + x / 3.0))
+        : std::log1p((3.0 / x) * (1.0 + 1.0 / x));
+    return base + correction - x;
   }
 #ifdef OPENTURNS_HAVE_BOOST
-  return std::log(boost::math::cyl_bessel_k(nu, x));
-#else
+  if (!std::isfinite(x) || !std::isfinite(nu))
+    return std::log(boost::math::cyl_bessel_k(nu, x));
+  // Taking the logarithm afterwards cannot recover an underflowed
+  // or overflowed value of K. Keep Boost for ordinary magnitudes.
+  try
+  {
+    const Scalar value = boost::math::cyl_bessel_k(nu, x);
+    if (value >= std::numeric_limits<Scalar>::min() && std::isfinite(value))
+      return std::log(value);
+  }
+  catch (const std::overflow_error &) {}
+  catch (const std::underflow_error &) {}
+#endif
+  // F. W. J. Olver et al. (eds.), NIST Digital Library of Mathematical
+  // Functions, Chapter 10, sections 10.32.9 and 10.40.2:
+  // positive integral for K_nu and its large-argument expansion.
+  // Center and scale the integral before evaluating it in log scale.
+  if (std::isfinite(x) && std::isfinite(nu) && std::isfinite(std::hypot(x, nu)))
+  {
+    if ((x > 1.0e4) && (nu / std::sqrt(x) <= 0.25))
+    {
+      Scalar term = 1.0;
+      Scalar correction = 0.0;
+      for (UnsignedInteger k = 1; k <= 16; ++k)
+      {
+        const Scalar odd = 2.0 * k - 1.0;
+        const Scalar scale = std::sqrt(x);
+        const Scalar q = 2.0 * (nu / scale);
+        const Scalar r = odd / scale;
+        term *= (q * q - r * r) / (8.0 * k);
+        correction += term;
+        if (std::abs(term) < 0.25 * ScalarEpsilon) break;
+      }
+      return -x + 0.5 * (std::log(M_PI / 2.0) - std::log(x)) + std::log1p(correction);
+    }
+    const Scalar logX = std::log(x);
+    const Scalar logRatio = nu > 0.0 ? std::log(nu) - logX : -Infinity;
+    const Scalar mode = logRatio < 350.0 ? std::asinh(std::exp(logRatio)) : logRatio + M_LN2;
+    const Scalar stretch = std::sqrt(std::max(1.0, std::hypot(x, nu)));
+    const Scalar center = mode * stretch;
+    const Function integrand(LogBesselKSaddleEvaluation(nu, x, stretch, mode));
+    Scalar stop = center + std::max(4.0, stretch * std::max(0.0, -logX - mode) + 4.0);
+    // The integrand decreases beyond this point; stop only in its far tail.
+    const Scalar increment = std::max(1.0, 0.02 * stretch);
+    for (UnsignedInteger step = 0; step < 256 && integrand(Point(1, stop))[0] > 1.e-20; ++step)
+      stop += increment;
+    Scalar cuts[7] = {0.0};
+    UnsignedInteger count = 1;
+    for (const Scalar cut : {center - 8.0, center - 2.0, center, center + 2.0, center + 8.0})
+      if (cut > 0.0 && cut < stop) cuts[count++] = cut;
+    cuts[count++] = stop;
+    const GaussKronrod integrator(64, 3.e-14, GaussKronrodRule(GaussKronrodRule::G15K31));
+    Scalar integral = 0.0;
+    for (UnsignedInteger i = 1; i < count; ++i)
+    {
+      Scalar error = 0.0;
+      integral += integrator.integrate(integrand, Interval(cuts[i - 1], cuts[i]), error)[0];
+    }
+    if ((integral > 0.0) && std::isfinite(integral))
+      return std::log(integral) - std::log(stretch)
+          + nu * mode - LogBesselKSaddleEvaluation::loss(x, logX, mode) - x;
+  }
   Scalar logFactor = 0.0;
   const Function integrand(LogBesselKIntegrandEvaluation(nu, x));
   UnsignedInteger precision = PlatformInfo::GetNumericalPrecision();
@@ -589,7 +677,6 @@ Scalar SpecFunc::LogBesselK(const Scalar nu,
   PlatformInfo::SetNumericalPrecision(precision);
   if (!std::isfinite(integral) || (integral == 0.0)) return LowestScalar;
   return logFactor + std::log(integral);
-#endif
 }
 
 // Modified second kind Bessel function of order nu: BesselK(nu, x)=\frac{\pi}{2}\frac{I_{-\nu}(x)-I_[\nu}(x)}{\sin{\nu\pi}}

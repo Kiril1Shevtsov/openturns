@@ -141,6 +141,15 @@ ref = -0.47437040877803558955
 eps = 1e-15
 ott.assert_almost_equal(y, ref, eps, 0.0)
 
+# The unscaled value underflows or overflows, but log(K_nu(x)) is finite.
+# References: 65-digit evaluations using mpmath.
+for nu, x, expected in (
+    (0.0, 1000.0, -1003.2282112244113),
+    (64.0, 1.0e-5, 981.5048185326523),
+    (1.5, 1.0e-300, 1036.3890831999654),
+):
+    ott.assert_almost_equal(ot.SpecFunc.LogBesselK(nu, x), expected, 1e-13, 1e-12)
+
 # Test BesselJ/BesselJDerivative
 # Reference values from scipy
 for nu, x, ref, refprime in [

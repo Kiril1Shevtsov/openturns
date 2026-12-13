@@ -23,6 +23,7 @@
 === Python module ===
 
 === Miscellaneous ===
+ * Preserve finite LogBesselK results at extreme arguments and on both numerical backends.
 
 
 
